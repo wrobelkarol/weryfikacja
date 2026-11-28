@@ -258,6 +258,7 @@ window.WWW = (() => {
       ai, ai_blad: null, ai_zmieniony: r.ai_zmieniony,
       zweryfikowany: scal(lokalny, www),
       skany: skany && skany.wycinki,
+      bez_numeru: (skany && skany.bez_numeru) || [],
       geneteka_poprawki: !!r.gp,
     };
   }

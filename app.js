@@ -338,6 +338,9 @@ function normalizuj(wpis, plik, wycinek) {
     zmieniono: +wpis.zmieniono || 0,     // czas ostatniej poprawki: przy łączeniu z poprawkami ze strony www wygrywa nowsza
     ai: null,                            // odczyt AI do porównania (zapamietajAi)
     miesiacAuto: false,
+    // akt bez numeru w księdze (ksiądz celowo go pominął, np. martwo urodzone): ręcznie tutaj (true/false) albo z Tartaka (null)
+    bezNumeruRecznie: typeof wpis.bez_numeru_recznie === 'boolean' ? wpis.bez_numeru_recznie : null,
+    bezNumeru: false,
     // ręczne poprawki kolumn Geneteki: {wiersze: [{poprawki: {kolumna: {wartosc, auto}}}]} (drugi wiersz = bliźnięta)
     geneteka: wpis.geneteka && Array.isArray(wpis.geneteka.wiersze) ? JSON.parse(JSON.stringify(wpis.geneteka)) : null,
   };
@@ -369,6 +372,7 @@ function daneDoZapisu() {
         niepewne: w.niepewne, uwagi: w.uwagi, sprawdzony: w.sprawdzony, miesiac_auto: w.miesiacAuto,
         edytowany: w.edytowane.size > 0, edytowane_pola: [...w.edytowane], zmieniono: w.zmieniono,
         geneteka: w.geneteka || undefined,
+        bez_numeru_recznie: w.bezNumeruRecznie ?? undefined,
       })),
       link_jednostki: st.link || undefined,
       linki_zmieniono: st.linkiZmieniono || undefined,    // przy łączeniu z poprawkami ze strony wygrywają nowsze linki
@@ -485,7 +489,7 @@ function wierszeGeneteki(w) {
         zmiany[k] = p;
         powody.push(`odczyt się zmienił: automatycznie było „${p.auto || '(puste)'}”, teraz „${wynik.wiersz[k] || '(puste)'}” – zostaje Twoja poprawka`);
       }
-      if (k !== 'A' && K.WYMAGANE.includes(k) && !String(wartosci[k] || '').trim() && !powody.some((x) => /wymagane/.test(x))) {
+      if (k !== 'A' && !(k === 'C' && w.bezNumeru) && K.WYMAGANE.includes(k) && !String(wartosci[k] || '').trim() && !powody.some((x) => /wymagane/.test(x))) {
         powody.push('pole wymagane przez Genetekę jest puste');
       }
       if (k !== 'L' && p && /[\\()'"*;]|\.\.\.|…|\.,|[½¼¾]/.test(p.wartosc)) powody.push('znaki niedozwolone w Genetece (zostaną usunięte przy zapisie)');
@@ -528,10 +532,13 @@ function obliczFlagi() {
     const L = w.lacina, P = w.polski;
 
     const nr = liczba(L.nr);
-    if (!L.nr) dodaj('nr', 'brak numeru aktu');
+    if (w.bezNumeru) {
+      // akt bez numeru w księdze: pusty numer jest w porządku, numeracja dalej od poprzedniego aktu z numerem
+      if (L.nr) dodaj('nr', 'akt oznaczony „bez numeru w księdze”, a pole numeru nie jest puste – wyczyść je albo zdejmij oznaczenie');
+    } else if (!L.nr) dodaj('nr', 'brak numeru aktu');
     else if (nr === null) dodaj('nr', 'numer aktu to nie liczba');
     else if (poprzNr !== null && nr !== poprzNr + 1) dodaj('nr', `numeracja: po akcie nr ${poprzNr} jest nr ${nr}`);
-    if (nr !== null) poprzNr = nr;
+    if (nr !== null && !w.bezNumeru) poprzNr = nr;
 
     const m = miesiacZ(L.miesiac);
     const poprzMiesiac = miesiac;
@@ -744,6 +751,8 @@ async function otworzFolder(sciezka) {
   st.link = (d.zweryfikowany && d.zweryfikowany.link_jednostki) || '';
   st.linkiZmieniono = (d.zweryfikowany && d.zweryfikowany.linki_zmieniono) || 0;
   st.skany = d.skany || null;          // wycinek -> zdjęcie strony (Tartak, pocięte/skany.json)
+  st.bezNumeru = new Set((d.bez_numeru || []).map(String));     // akty bez numeru w księdze (Tartak, klawisz N)
+  for (const w of st.wycinki) w.bezNumeru = w.bezNumeruRecznie ?? st.bezNumeru.has(w.wycinek);
   /* Rocznik pobrany już starym sposobem (dawny xlsx Łacina/Polski, sprawdzany potem w programie „Weryfikacja
      Geneteka”) zostaje po staremu; format Geneteki od razu tutaj mają roczniki jeszcze niepobrane. */
   const zapis = d.zweryfikowany || {};
@@ -835,7 +844,9 @@ function opisKarty(w) {
   if (w.rodzaj !== 'akt') return RODZAJE[w.rodzaj];
   const imie = P.zm_imie || L.zm_imie;
   const nazwisko = L.zm_nazwisko || L.zm_rodowe || L.oj_nazwisko || '';
-  return [L.nr ? `akt nr ${L.nr}` : 'akt', [imie, nazwisko].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+  const numer = w.bezNumeru ? (L.nr ? `akt BEZ NUMERU w księdze (w polu jest ${L.nr})` : 'akt BEZ NUMERU w księdze')
+    : L.nr ? `akt nr ${L.nr}` : 'akt';
+  return [numer, [imie, nazwisko].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
 }
 
 function karta(w) {
@@ -862,6 +873,23 @@ function karta(w) {
     }
   });
   pokazSprawdzone();
+  // akt bez numeru w księdze: wycinek ma swój kolejny numer pliku, ale w księdze ksiądz numeru nie dał
+  const bezNr = el('button', { class: 'b-bez-nr', type: 'button',
+    title: 'Akt bez numeru w księdze (ksiądz celowo go pominął, np. martwo urodzone). '
+      + 'Wtedy pusty numer aktu nie jest błędem, a numeracja następnych aktów liczy się dalej od poprzedniego.' });
+  const pokazBezNr = () => {
+    bezNr.classList.toggle('wcisniety', w.bezNumeru);
+    bezNr.classList.toggle('ukryta', w.rodzaj !== 'akt');
+    bezNr.textContent = w.bezNumeru ? '✓ bez numeru w księdze' : 'bez numeru?';
+  };
+  pokazBezNr();
+  bezNr.addEventListener('click', () => {
+    w.bezNumeru = !w.bezNumeru;
+    w.bezNumeruRecznie = w.bezNumeru === st.bezNumeru.has(w.wycinek) ? null : w.bezNumeru;
+    pokazBezNr();
+    poZmianie(s, w);
+  });
+  rodzaj.addEventListener('change', pokazBezNr);
   s.ustawSprawdzony = (wartosc, dalej) => {
     if (w.sprawdzony !== wartosc) {
       w.sprawdzony = wartosc;
@@ -908,7 +936,7 @@ function karta(w) {
         target: '_blank', rel: 'noopener', text: 'skan ↗', title: 'Zdjęcie strony księgi (Linki do skanów)' }),
       el('span', { class: 'znaczek ukryta' }),
       el('span', { class: 'znaczek ok poprawki ukryta', title: 'Pola poprawione względem odczytu AI – przy każdym z nich jest ✓' }),
-      el('span', { class: 'prawo' }, rodzaj, sprawdzone[0])),
+      el('span', { class: 'prawo' }, bezNr, rodzaj, sprawdzone[0])),
     obraz, szczegoly,
     el('div', { class: 'stopka' }, poprzedni, sprawdzone[1], nastepny));
   zaznaczFlagiKarty(s, w);
@@ -1661,7 +1689,7 @@ async function pobierzGeneteke() {
   const puste = [];
   for (const w of akty) {
     for (const r of wierszeGeneteki(w)) {
-      const brak = K.WYMAGANE.filter((k) => !String(r.wartosci[k] || '').trim());
+      const brak = K.WYMAGANE.filter((k) => !(k === 'C' && w.bezNumeru) && !String(r.wartosci[k] || '').trim());
       if (brak.length) puste.push(`akt ${r.wartosci.C || '?'}: ${brak.map((k) => K.NAGLOWKI[k]).join(', ')}`);
     }
   }

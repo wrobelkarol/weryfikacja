@@ -87,6 +87,8 @@ main { padding: 16px; max-width: 1280px; width: 100%; }
 .znaczek { font-size: 12px; padding: 1px 8px; border-radius: 10px; background: var(--uwaga-tlo); color: var(--uwaga); font-weight: 600; }
 .znaczek.ok { background: var(--ok-tlo); color: var(--ok); }
 .b-sprawdzone.wcisniety { background: var(--ok-tlo); border-color: var(--ok); color: var(--ok); }
+.b-bez-nr { font-size: 12px; padding: 2px 8px; opacity: .75; }
+.b-bez-nr.wcisniety { opacity: 1; background: #dbe7ff; border-color: #2f6fdb; color: #1d4fb0; font-weight: 600; }
 .karta .stopka { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
 .karta .stopka button { padding: 8px 18px; }
 kbd { font-size: 11px; border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; opacity: .75; margin-left: 4px; }

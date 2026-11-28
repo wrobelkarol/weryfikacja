@@ -423,7 +423,7 @@ export function konwertujAkt(wycinek, kontekst) {
   }
 
   const nr = liczba(p.nr);
-  if (nr === null) flaga('C', 'brak numeru aktu');
+  if (nr === null && !wycinek.bezNumeru) flaga('C', 'brak numeru aktu');      // bezNumeru: ksiądz nie dał numeru
 
   const wiersz = {
     A: '', B: String(rok), C: nr === null ? '' : String(nr), D: '', E, F, G: '', H, I, J: '', K: miejscowosc || '',
