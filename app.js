@@ -77,6 +77,7 @@ function ustawKsiege(ksiega) {
   for (const [k, , r] of POLA) RODZAJE_POL[k] = r;
 }
 const st = {
+  lacinaOtwarta: new Set(),   // wycinki z rozwiniętą łaciną (domyślnie schowana)
   sciezka: null, opis: null, wycinki: [], mapa: new Map(), flagi: new Map(), aiZmieniony: null,
   brudne: false, zapisTimer: null, flagiTimer: null, otwarte: true, filtr: 'wszystkie', drzewo: null, edycja: null,
   linki: [],             // linki do skanów: [{od, do, url}] (pokazLinkiSkanow)
@@ -1091,11 +1092,34 @@ function sekcjaLaciny(w) {
     przycisk.dataset.ile = pustych;
     przycisk.textContent = st.pokazPuste ? 'Ukryj puste pola' : `Pokaż puste pola (${pustych})`;
   }
-  return el('div', { class: 'sekcja-karty sekcja-laciny' },
+  // łacina aktu domyślnie schowana (sprawdza się format Geneteki); przycisk ją rozwija, liczba – pola do sprawdzenia w łacinie
+  const zwijana = GENETEKA && w.rodzaj === 'akt';
+  const sekcja = el('div', { class: 'sekcja-karty sekcja-laciny' + (zwijana && !st.lacinaOtwarta.has(w.wycinek) ? ' zwinieta' : '') });
+  const doSprawdzenia = Object.keys(f).filter((k) => !BEZ_STANOW.has(k)).length;
+  const rozwin = zwijana ? el('button', { type: 'button', class: 'b-lacina' }) : null;
+  const pokazRozwin = () => {
+    const zwinieta = sekcja.classList.contains('zwinieta');
+    rozwin.textContent = zwinieta ? `Pokaż łacinę ▾${doSprawdzenia ? ` (do sprawdzenia: ${doSprawdzenia})` : ''}` : 'Schowaj łacinę ▴';
+    rozwin.classList.toggle('uwaga', zwinieta && doSprawdzenia > 0);
+  };
+  if (rozwin) {
+    rozwin.addEventListener('click', () => {
+      const zwinieta = sekcja.classList.toggle('zwinieta');
+      if (zwinieta) st.lacinaOtwarta.delete(w.wycinek);
+      else {
+        st.lacinaOtwarta.add(w.wycinek);
+        requestAnimationFrame(() => $$('textarea', sekcja).forEach(dopasujWysokosc));
+      }
+      pokazRozwin();
+    });
+    pokazRozwin();
+  }
+  sekcja.append(
     el('h3', {}, el('span', { text: w.rodzaj === 'akt' ? 'Łacina' : 'Tekst wycinka' }),
       el('span', { class: 'opis', text: '(odczyt AI – oryginał; popraw, jeśli źle odczytany)' }),
-      przycisk ? el('span', { class: 'prawo' }, przycisk) : null),
+      el('span', { class: 'prawo' }, ...[przycisk, rozwin].filter(Boolean))),
     krotkie, dlugie);
+  return sekcja;
 }
 
 function przelaczPuste() {

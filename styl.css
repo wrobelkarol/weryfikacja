@@ -251,3 +251,10 @@ a.przycisk:hover { border-color: var(--akcent); }
   button { padding: 8px 12px; }
   .karta .stopka button { flex: 1 1 100%; padding: 12px; }
 }
+
+/* łacina aktu schowana: zostaje sam nagłówek z przyciskiem „Pokaż łacinę” */
+.sekcja-laciny.zwinieta > .siatka, .sekcja-laciny.zwinieta > .dlugie,
+.sekcja-laciny.zwinieta h3 .opis, .sekcja-laciny.zwinieta .b-puste { display: none; }
+.sekcja-laciny.zwinieta { padding-bottom: 10px; }
+.sekcja-laciny.zwinieta h3 { margin-bottom: 0; }
+.b-lacina.uwaga { border-color: var(--uwaga); color: var(--uwaga); }
