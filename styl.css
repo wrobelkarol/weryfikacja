@@ -221,3 +221,33 @@ body.www .tylko-lokalnie { display: none !important; }
 a.przycisk { border: 1px solid var(--linia); background: var(--karta); padding: 5px 10px; border-radius: 6px; color: var(--tekst);
              text-decoration: none; display: inline-flex; align-items: center; }
 a.przycisk:hover { border-color: var(--akcent); }
+
+/* ---------------------------------------------------------------- telefon */
+@media (max-width: 600px) {
+  body { font-size: 15px; }
+  /* nagłówek przewija się razem ze stroną – cały ekran zostaje na wycinek i pola */
+  header { position: static; padding: 8px 10px; gap: 4px 10px; }
+  header h1 { font-size: 15px; }
+  .sciezka { max-width: 100%; font-size: 12px; }
+  .licznik { font-size: 13px; }
+  .pasek { width: 100%; order: 5; }
+  .przyciski { margin-left: 0; flex-wrap: wrap; width: 100%; }
+  .przyciski > * { flex: 1 1 auto; }
+  aside { padding: 8px 10px; }
+  .legenda { display: none; }
+  main#tresc { padding: 8px !important; }
+  .narzedzia .podpowiedz { display: none; }
+  /* wycinek: przyklejony u góry ekranu, dotknięcie powiększa (przesuwanie palcem w bok) */
+  .obraz { max-height: 34vh; top: 0; }
+  .obraz.duzy { max-height: 45vh; }
+  .obraz.duzy img { width: 300%; }
+  .karta { padding: 8px !important; scroll-margin-top: 8px; }
+  .karta h2 { flex-wrap: wrap; gap: 4px 8px; font-size: 15px; }
+  .karta h2 .prawo { margin-left: 0; width: 100%; flex-wrap: wrap; }
+  /* pola Geneteki po dwa w rzędzie, długie (uwagi, link) na całą szerokość */
+  .siatka-geneteki { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* 16px: iPhone nie powiększa strony przy wejściu w pole */
+  input, textarea, select { font-size: 16px; }
+  button { padding: 8px 12px; }
+  .karta .stopka button { flex: 1 1 100%; padding: 12px; }
+}

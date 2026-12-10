@@ -2171,8 +2171,11 @@ async function start() {
   }
 
   const naglowek = $('header');
-  const ustawWysokosc = () => document.documentElement.style.setProperty('--wys-naglowka', naglowek.offsetHeight + 'px');
+  // na telefonie nagłówek nie jest przyklejony (więcej miejsca na wycinek) – wtedy wycinek przykleja się od samej góry
+  const ustawWysokosc = () => document.documentElement.style.setProperty('--wys-naglowka',
+    (getComputedStyle(naglowek).position === 'sticky' ? naglowek.offsetHeight : 0) + 'px');
   new ResizeObserver(ustawWysokosc).observe(naglowek);
+  window.addEventListener('resize', ustawWysokosc);
   ustawWysokosc();
 
   await odswiezDrzewo();
