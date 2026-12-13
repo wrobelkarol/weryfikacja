@@ -83,20 +83,31 @@ window.WWW = (() => {
     if (!token) return undefined;
     const r = await fetch(`${GH}${sciezka}?ref=${ref}`, { cache: 'no-store', headers: naglowki() });
     if (r.status === 404) return null;
-    if (r.status === 401) tokenOdrzucony();
+    if (r.status === 401 && tokenOdrzucony()) return zApi(sciezka, ref);
     return r.ok ? r.arrayBuffer() : undefined;
   }
 
   /* Token wygasł albo jest zły: strona dalej czyta dane (bez tokenu, z Pages i raw.githubusercontent),
      poprawki czekają w przeglądarce, a przycisk prosi o nowy token. */
   let tokenZly = false;
+  let tokenStrony = null;        // token z d/1 (wysyła go Weryfikacja z komputera)
+  /** true = przełączono na nowy token ze strony (stary był wklejony w tej przeglądarce) – warto spróbować jeszcze raz */
   function tokenOdrzucony() {
-    if (!token) return;
+    if (!token) return false;
+    if (tokenStrony && token !== tokenStrony) {
+      try { localStorage.removeItem(LS_TOKEN); } catch (e) { /* bez znaczenia */ }
+      token = tokenStrony;
+      sha.clear();
+      pokazPrzyciskTokenu();
+      stan('Stary token z tej przeglądarki wygasł – używam nowego tokenu ze strony.');
+      return true;
+    }
     token = null;
     tokenZly = true;
     sha.clear();
     pokazPrzyciskTokenu();
     stan('Token GitHuba wygasł – kliknij „Wklej token” i wklej nowy. Do tego czasu poprawki zostają w tej przeglądarce.', true);
+    return false;
   }
 
   async function zPages(sciezka, swiezy) {
@@ -410,7 +421,7 @@ window.WWW = (() => {
         return;
       }
       if (r.status === 401) {
-        tokenOdrzucony();
+        if (tokenOdrzucony()) continue;
         throw new Error('token GitHuba wygasł – kliknij „Wklej token”');
       }
       if (r.status === 403) throw new Error('GitHub nie pozwolił zapisać – token nie ma uprawnienia „Contents: Read and write”');
@@ -483,6 +494,7 @@ window.WWW = (() => {
   async function wczytajStart() {
     const t = await zPages('d/1', true);
     const zeStrony = t ? new TextDecoder().decode(await odszyfruj(t)) : null;     // zły login albo hasło -> OperationError
+    tokenStrony = zeStrony;
     token = (await tokenZPrzegladarki()) || zeStrony;           // wklejony tutaj ma pierwszeństwo
     spis = await json('0');
     if (!spis) throw new Error('Na stronie nie ma jeszcze danych.');
