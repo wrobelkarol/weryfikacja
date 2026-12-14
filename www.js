@@ -372,9 +372,15 @@ window.WWW = (() => {
     Object.assign(cialo.dane, { pobrano: t, xlsx_geneteki: t, zmiany_po_pobraniu: false });
     kolejkuj(r.www, cialo.dane, 'w');
     const wynik = kolejkuj(r.xl, { nazwa: cialo.nazwa, zapisano: Date.now(), zrodlo: 'weryfikacja', xlsx: cialo.xlsx }, 'x');
+    // z tokenem plik idzie przez GitHuba prosto do folderu rocznika na komputerze (bez okna zapisu w przeglądarce);
+    // bez tokenu przeglądarka go pobiera, żeby nie przepadł
+    if (token) {
+      return odpowiedz({ folder: 'komputer', zapisano: t,
+        komunikat: `Zapisano ${cialo.nazwa}. Za 1–2 minuty program na komputerze włoży go do folderu ${cialo.sciezka.split(/[\\/]/).pop()} `
+          + 'i dopisze ten rok do dużego pliku ze wszystkimi zgonami (komputer musi być włączony).' });
+    }
     pobierzPlik(cialo.nazwa, zB64(cialo.xlsx));
-    return odpowiedz({ folder: 'pobrane pliki', zapisano: t,
-      komunikat: `Pobrano ${cialo.nazwa}.` + (token ? ' Kopia trafi do folderu rocznika, gdy uruchomisz Weryfikację na komputerze.' : ` ${wynik.komunikat}`) });
+    return odpowiedz({ folder: 'pobrane pliki', zapisano: t, komunikat: `Pobrano ${cialo.nazwa}. ${wynik.komunikat}` });
   }
 
   function zaplanujWysylke(odRazu = false) {
