@@ -1739,7 +1739,7 @@ async function pobierzGeneteke() {
     ustawStanWDrzewie('gotowe');
     let tekst = d.komunikat || `Zapisano ${nazwa} w folderze ${d.folder}`;
     try {
-      const w = WWW ? null : await scalWszystkoAuto();     // na stronie duży plik robi program na komputerze
+      const w = await scalWszystkoAuto();
       if (w) tekst += ` Plik ze wszystkimi zgonami: ${w.nazwa} (${w.lat} lat, ${w.wierszy} wierszy)${w.komunikat ? ' – ' + w.komunikat : ' w ' + w.folder}.`;
     } catch (e) {
       tekst += ' (Pliku ze wszystkimi latami nie udało się zrobić: ' + e.message + ')';
