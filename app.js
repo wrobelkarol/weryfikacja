@@ -2202,6 +2202,15 @@ async function start() {
   window.addEventListener('resize', ustawWysokosc);
   ustawWysokosc();
 
+  // przyciski z lewej zawsze na ekranie: w węższym oknie (lista roczników jest wtedy nad kartami) przechodzą do nagłówka
+  const boczne = $('.boczne-przyciski');
+  const waskie = window.matchMedia('(min-width: 601px) and (max-width: 900px)');
+  const przeniesPrzyciski = () => {
+    if (waskie.matches) naglowek.append(boczne); else $('#boczny').prepend(boczne);
+  };
+  waskie.addEventListener('change', przeniesPrzyciski);
+  przeniesPrzyciski();
+
   await odswiezDrzewo();
   let ostatni = new URLSearchParams(location.search).get('folder');
   try { ostatni = ostatni || localStorage.getItem('ostatni'); } catch (e) { /* bez znaczenia */ }
