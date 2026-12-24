@@ -463,7 +463,7 @@ function przeliczGeneteke() {
   if (!GENETEKA) return;
   const wyniki = K.konwertujRocznik({ wycinki: st.wycinki, linki_skanow: st.linki },
     { rok: st.opis && st.opis.rok, slownik: SLOWNIK, miejscowosc: (st.opis && st.opis.parafia) || 'Przytkowice',
-      link: st.link || undefined, skany: st.skany });
+      link: st.link || undefined, skany: st.skany, standardy: standardyRocznika() });
   for (const r of wyniki) st.gen.set(r.wycinek, r);
 }
 
@@ -1173,6 +1173,17 @@ function rysujWierszGeneteki(w, wynik, r, ile) {
       e.value = r.wartosci[k] ?? '';
     }
     e.dataset.kol = k;
+    if (k === 'N' && st.opis && st.opis.rok) {
+      // rok jest znany z nazwy folderu – w tle podpowiedź „RRRR.MM.DD”; wpisane „MM.DD” samo dostaje rok
+      const rok = st.opis.rok;
+      e.placeholder = `${rok}.MM.DD`;
+      e.addEventListener('change', () => {
+        const m = /^(\d{1,2})\s*[-./ ]\s*(\d{1,2})$/.exec(e.value.trim());
+        if (!m) return;
+        e.value = `${rok}.${m[1].padStart(2, '0')}.${m[2].padStart(2, '0')}`;
+        zmienPoleGeneteki(w, r.nr, k, e.value);
+      });
+    }
     e.setAttribute('aria-label', `${k} ${K.NAGLOWKI[k]}`);
     const ptaszek = el('span', { class: 'ptaszek', text: '✓', role: 'button', tabIndex: -1 });
     ptaszek.addEventListener('click', () => przywrocGeneteke(w, r.nr, k));
@@ -1950,6 +1961,60 @@ function odswiezLinkiSkanow() {
   }
 }
 
+// ---------------------------------------------------------------- „Ustaw standard”: domyślne wpisy w uwagach
+// zapis w tej przeglądarce: ogólny (wszystkie roczniki) i osobny dla rocznika
+const STANDARD_DOMYSLNY = [{ n: 'nr skanu', w: true }, { n: 'dom', w: false }, { n: 'wiek', w: false }, { n: 'uwagi', w: false }];
+function odczytLS(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+function zapisLS(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* bez znaczenia */ } }
+function listaStandardu() {
+  const wl = odczytLS('standard:' + st.sciezka) || odczytLS('standard:wszystkie') || STANDARD_DOMYSLNY;
+  return Array.isArray(wl) ? wl : STANDARD_DOMYSLNY;
+}
+function standardyRocznika() { return listaStandardu().filter((x) => x.w).map((x) => x.n); }
+
+function pokazStandard() {
+  const lista = listaStandardu().map((x) => ({ ...x }));
+  const wezly = el('div', { class: 'propozycje' });
+  const rysuj = () => {
+    wezly.replaceChildren(...lista.map((x, i) => {
+      const pole = el('input', { type: 'checkbox', checked: x.w, onchange: () => { x.w = pole.checked; } });
+      const usun = x.n === 'nr skanu' ? '' : el('button', { type: 'button', text: '×', title: 'Usuń z listy', onclick: () => { lista.splice(i, 1); rysuj(); } });
+      return el('label', { class: 'propozycja' }, pole, el('span', { text: x.n + ':' }), usun);
+    }));
+  };
+  rysuj();
+  const nowe = el('input', { type: 'text', placeholder: 'nowy wpis, np. nr domu' });
+  const dodaj = () => {
+    const n = nowe.value.trim().replace(/\s*:\s*$/, '');
+    if (!n) return;
+    if (!lista.some((x) => x.n.toLowerCase() === n.toLowerCase())) lista.push({ n, w: true });
+    nowe.value = '';
+    rysuj();
+  };
+  nowe.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); dodaj(); } });
+  const zastosuj = (wszystkie) => {
+    dodaj();
+    if (wszystkie) {
+      zapisLS('standard:wszystkie', lista);
+      // osobne ustawienia z innych roczników przestają obowiązywać
+      try { for (const k of Object.keys(localStorage)) if (k.startsWith('standard:') && k !== 'standard:wszystkie') localStorage.removeItem(k); } catch (e) { /* bez znaczenia */ }
+    } else zapisLS('standard:' + st.sciezka, lista);
+    zamknijOkno();
+    przeliczGeneteke();
+    odswiezWszystkieKarty();
+    toast(wszystkie ? 'Standard ustawiony dla wszystkich roczników.' : 'Standard ustawiony dla tego rocznika.');
+  };
+  okno('Ustaw standard', [
+    el('p', { text: 'Zaznaczone wpisy pojawią się w polu uwagi każdego aktu, w którym AI jeszcze ich nie przetłumaczyło '
+      + '(np. „dom: ”). Jeśli wpis już jest w uwagach, nie zostanie powtórzony.' }),
+    wezly,
+    el('div', {}, nowe, el('button', { type: 'button', text: 'Dodaj', onclick: dodaj })),
+  ], [
+    el('button', { class: 'glowny', text: 'OK – dla tego rocznika', onclick: () => zastosuj(false) }),
+    el('button', { class: 'glowny', text: 'OK – dla wszystkich roczników', onclick: () => zastosuj(true) }),
+  ], { trwale: true });
+}
+
 function pokazLinkiSkanow() {
   if (GENETEKA) return pokazLinkJednostki();
   const zakresy = tabelaZakresow();
@@ -2163,6 +2228,7 @@ async function start() {
   $('#b-wyslij').addEventListener('click', wyslijNaStrone);
   $('#filtr').addEventListener('change', (e) => { st.filtr = e.target.value; zastosujFiltr(); });
   $('#b-linki').addEventListener('click', pokazLinkiSkanow);
+  $('#b-standard').addEventListener('click', pokazStandard);
   $('#b-scal').addEventListener('click', scalLata);
   // Enter = wycinek sprawdzony i następny (w polu wielowierszowym: Ctrl+Enter); jak w „genetyka weryfikacja”
   document.addEventListener('keydown', (e) => {

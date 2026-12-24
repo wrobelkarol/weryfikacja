@@ -410,8 +410,15 @@ export function konwertujAkt(wycinek, kontekst) {
   // przyczyna zgonu, małżonek, nr skanu
   // nr skanu: z Tartaka (pocięte/skany.json – z którego zdjęcia jest wycinek), a bez niego z zakresów linków
   const sk = nrZPliku(kontekst.skany && kontekst.skany[wycinek.wycinek]) ?? nrSkanu(wycinek.wycinek, linki);
-  if (sk !== null) seg['nr skanu'] = String(sk);
-  const M = [...SEGMENTY.filter((k) => seg[k]).map((k) => `${k}: ${seg[k]}`), ...(martwe ? ['martwo urodzone'] : [])].join(', ');
+  const std = kontekst.standardy;       // „Ustaw standard”: lista nazw dopisywanych do uwag (null = jak dawniej: tylko nr skanu)
+  if (sk !== null && (!std || std.includes('nr skanu'))) seg['nr skanu'] = String(sk);
+  let M = [...SEGMENTY.filter((k) => seg[k]).map((k) => `${k}: ${seg[k]}`), ...(martwe ? ['martwo urodzone'] : [])].join(', ');
+  if (std) {
+    // pusta etykieta („dom: ”) tylko tam, gdzie AI jeszcze jej nie przetłumaczyło – bez duplikatów
+    const brakujace = std.filter((n) => n !== 'nr skanu'
+      && !new RegExp('(^|,\\s*)' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*:', 'i').test(M));
+    if (brakujace.length) M = [M, ...brakujace.map((n) => `${n}: `)].filter(Boolean).join(', ');
+  }
 
   if (!pusty(p.dodatkowe)) {
     flaga('M', 'w akcie są dodatkowe informacje – dopisz do uwag tylko to, co jest w oryginale');
@@ -447,6 +454,7 @@ export function konwertujRocznik(dane, opcje) {
     slownik: opcje.slownik,
     linki: dane.linki_skanow || [],
     skany: opcje.skany || null,
+    standardy: opcje.standardy || null,
     miejscowosc: opcje.miejscowosc ?? 'Przytkowice',
     link: opcje.link ?? linkRocznika(dane),
     miesiac: null,
