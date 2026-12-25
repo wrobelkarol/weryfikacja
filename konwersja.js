@@ -11,7 +11,7 @@ export const LICZBOWE = new Set(['A', 'B', 'C', 'R']);          // w xlsx jako l
 export const WYMAGANE = ['B', 'C', 'E', 'H', 'N', 'R'];
 export const ID_INDEKSUJACEGO = '110608';
 // kolejność segmentów w kolumnie uwagi
-export const SEGMENTY = ['dom', 'wiek', 'pogrzeb', 'przyczyna zgonu', 'małżonek', 'stan', 'stan męża', 'stan ojca',
+export const SEGMENTY = ['dom', 'rodzice ojca', 'rodzice matki', 'wiek', 'pogrzeb', 'przyczyna zgonu', 'małżonek', 'stan', 'stan męża', 'stan ojca',
   'stan matki', 'nr skanu'];
 
 const OGOLNE_IMIONA = new Set(['chłopiec', 'dziewczynka', 'chłopcy', 'dziewczynki', 'dziecko', 'dzieci', 'bliźnięta',
@@ -325,9 +325,24 @@ function rozbijUkosnik(s) {
  * Wiersz Geneteki dla jednego aktu.
  * @returns {{wiersz: Object<string,string>, flagi: Object<string,string[]>, podpowiedzi: string[]}}
  */
+/**
+ * Rodzice rodziców do uwag: „Jan Serwin, kmieć, i Barbara z domu Brzezińska” -> „Jan Serwin, Barbara Brzezińska”
+ * (imię i nazwisko ojca, imię i nazwisko matki). Nie rozpoznany zapis zostaje jak jest (tylko oczyszczony).
+ */
+export function rodziceKrotko(tekst) {
+  const t = czyscKoniec(String(tekst ?? '').replace(/\s*;\s*/g, ', ')).trim();
+  if (!t) return '';
+  const m = t.match(/^(.*?),?\s+i\s+(\S+)(?:\s+z domu\s+(.+?))?$/);
+  if (!m) return t;
+  const ojciec = m[1].split(',')[0].replace(/\s+(zwany|zwana|vel)\s.*$/i, '').trim();      // imię i nazwisko ojca, bez zawodu i „zwany …”
+  const matka = [m[2], m[3]].filter(Boolean).join(' ').trim();
+  return ojciec && matka ? `${ojciec}, ${matka}` : t;
+}
+
 export function konwertujAkt(wycinek, kontekst) {
   const p = wycinek.polski || {};
   const { rok, slownik, linki, miejscowosc, link } = kontekst;
+  const ur = kontekst.ksiega === 'urodzenia';      // księga urodzeń: te same klucze pól (dzien_zgonu = dzień urodzenia, zm_* = dziecko)
   const flagi = {};
   const flaga = (kol, tekst) => { (flagi[kol] ||= []).push(tekst); };
   const podpowiedzi = [];
@@ -337,8 +352,8 @@ export function konwertujAkt(wycinek, kontekst) {
   if (mies && mies >= 1 && mies <= 12) kontekst.miesiac = mies;
   const dz = dzienMiesiacRok(p.dzien_zgonu);
   const miesiacZgonu = dz.m || kontekst.miesiac || null;
-  if (!dz.d || !miesiacZgonu) flaga('N', 'niepełna data zgonu');
-  if (dz.nieznane) flaga('N', `dzień zgonu w nietypowym zapisie: „${dz.nieznane}”`);
+  if (!dz.d || !miesiacZgonu) flaga('N', ur ? 'niepełna data urodzenia' : 'niepełna data zgonu');
+  if (dz.nieznane) flaga('N', `dzień ${ur ? 'urodzenia' : 'zgonu'} w nietypowym zapisie: „${dz.nieznane}”`);
 
   // pogrzebu nie ma w uwagach (Weryfikacja, od 13.11.2026) – datę pogrzebu sprawdzają reguły na polach łaciny
 
@@ -374,7 +389,7 @@ export function konwertujAkt(wycinek, kontekst) {
     H = p.plec === 'K' ? zenskie(on) : on;
   } else if (mr) {
     H = p.plec === 'K' ? zenskie(mr) : p.plec === 'M' ? meskie(mr) : mr;
-    if (p.typ !== 'dziecko_nieslubne') flaga('H', 'nazwisko wzięte od matki (brak nazwiska zmarłego i ojca)');
+    if (p.typ !== 'dziecko_nieslubne' && !(ur && p.slubne === 'nie')) flaga('H', 'nazwisko wzięte od matki (brak nazwiska zmarłego i ojca)');
   } else {
     H = '';
     flaga('H', 'brak nazwiska – pole wymagane');
@@ -396,9 +411,15 @@ export function konwertujAkt(wycinek, kontekst) {
   const seg = {};
   const dom = czyscKoniec(p.dom);
   if (!pusty(dom)) seg.dom = dom;
-  const w = wiek(p.wiek);
-  if (w.tekst) seg.wiek = w.tekst;
-  if (w.uwaga) flaga('M', w.uwaga);
+  if (ur) {
+    // urodzenia: w uwagach tylko dom, rodzice rodziców i nr skanu (bez chrztu, chrzestnych i zawodów)
+    if (!pusty(p.oj_rodzice)) seg['rodzice ojca'] = rodziceKrotko(p.oj_rodzice);
+    if (!pusty(p.ma_rodzice)) seg['rodzice matki'] = rodziceKrotko(p.ma_rodzice);
+  } else {
+    const w = wiek(p.wiek);
+    if (w.tekst) seg.wiek = w.tekst;
+    if (w.uwaga) flaga('M', w.uwaga);
+  }
   // przyczyny zgonu nie ma w uwagach (Weryfikacja, od 25.11.2026); zostaje tylko informacja o martwym urodzeniu
   const martwe = p.typ === 'martwe_urodzenie' || /martw\w* urodz|mortu\w* nat/i.test(p.przyczyna || '');
   if (!pusty(p.mz_imie) || !pusty(p.mz_nazwisko)) {
@@ -412,7 +433,8 @@ export function konwertujAkt(wycinek, kontekst) {
   const sk = nrZPliku(kontekst.skany && kontekst.skany[wycinek.wycinek]) ?? nrSkanu(wycinek.wycinek, linki);
   const std = kontekst.standardy;       // „Ustaw standard”: lista nazw dopisywanych do uwag (null = jak dawniej: tylko nr skanu)
   if (sk !== null && (!std || std.includes('nr skanu'))) seg['nr skanu'] = String(sk);
-  let M = [...SEGMENTY.filter((k) => seg[k]).map((k) => `${k}: ${seg[k]}`), ...(martwe ? ['martwo urodzone'] : [])].join(', ');
+  let M = [...SEGMENTY.filter((k) => seg[k]).map((k) => `${k}: ${seg[k]}`), ...(martwe ? ['martwo urodzone'] : []),
+    ...(ur && p.slubne === 'nie' ? ['nieślubne'] : [])].join(', ');
   if (std) {
     // pusta etykieta („dom: ”) tylko tam, gdzie AI jeszcze jej nie przetłumaczyło – bez duplikatów
     const brakujace = std.filter((n) => n !== 'nr skanu'
@@ -433,7 +455,7 @@ export function konwertujAkt(wycinek, kontekst) {
   if (nr === null && !wycinek.bezNumeru) flaga('C', 'brak numeru aktu');      // bezNumeru: ksiądz nie dał numeru
 
   const wiersz = {
-    A: '', B: String(rok), C: nr === null ? '' : String(nr), D: '', E, F, G: '', H, I, J: '', K: miejscowosc || '',
+    A: '', B: String(rok), C: nr === null ? '' : String(nr), D: '', E, F, G: '', H, I, J: ur && /^[MK]$/.test(p.plec || '') ? p.plec : '', K: miejscowosc || '',
     L: link || '', M, N: data(rok, miesiacZgonu, dz.d), O, P, Q, R: ID_INDEKSUJACEGO, S: '',
   };
   if (!wiersz.L) flaga('L', 'brak linku do jednostki w Skanotece – wpisz link rocznika');
@@ -455,6 +477,7 @@ export function konwertujRocznik(dane, opcje) {
     linki: dane.linki_skanow || [],
     skany: opcje.skany || null,
     standardy: opcje.standardy || null,
+    ksiega: opcje.ksiega || 'zgony',
     miejscowosc: opcje.miejscowosc ?? 'Przytkowice',
     link: opcje.link ?? linkRocznika(dane),
     miesiac: null,

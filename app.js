@@ -70,7 +70,7 @@ const ZAWSZE_WIDOCZNE = new Set(['nr', 'miesiac', 'dzien_zgonu', 'dzien_pogrzebu
 
 function ustawKsiege(ksiega) {
   URODZENIA = /^urodz/i.test(ksiega || '');
-  GENETEKA = !!K && !URODZENIA;
+  GENETEKA = !!K;
   S = URODZENIA ? SLOWA_URODZENIA : SLOWA_ZGONY;
   POLA = URODZENIA && POLA_KSIAG.urodzenia.length ? POLA_KSIAG.urodzenia : POLA_KSIAG.zgony;
   for (const k of Object.keys(RODZAJE_POL)) delete RODZAJE_POL[k];
@@ -469,7 +469,7 @@ function przeliczGeneteke() {
   if (!GENETEKA) return;
   const wyniki = K.konwertujRocznik({ wycinki: st.wycinki, linki_skanow: st.linki },
     { rok: st.opis && st.opis.rok, slownik: SLOWNIK, miejscowosc: (st.opis && st.opis.parafia) || 'Przytkowice',
-      link: st.link || undefined, skany: st.skany, standardy: standardyRocznika() });
+      link: st.link || undefined, skany: st.skany, standardy: standardyRocznika(), ksiega: URODZENIA ? 'urodzenia' : 'zgony' });
   for (const r of wyniki) st.gen.set(r.wycinek, r);
 }
 
@@ -1710,7 +1710,8 @@ function naBase64(bajty) {
 }
 
 function nazwaXlsxGeneteki(parafia, lata) {
-  return `${NAZWY_PARAFII[parafia] || `${parafia || 'parafia'}-Z`}-${lata}.xlsx`;
+  const nazwa = NAZWY_PARAFII[parafia] || `${parafia || 'parafia'}-Z`;
+  return `${URODZENIA ? nazwa.replace(/-Z(?=-|$)/, '-U') : nazwa}-${lata}.xlsx`;
 }
 
 /** Wiersze dla Geneteki całego rocznika, w kolejności wycinków (bliźnięta: kilka wierszy jednego aktu). */
@@ -1749,7 +1750,7 @@ async function pobierzGeneteke() {
   const przycisk = $('#b-pobierz');
   przycisk.disabled = true;
   try {
-    const plik = await XL.zbudujXlsx(window.JSZip, SZABLON, wierszeRocznika());
+    const plik = await XL.zbudujXlsx(window.JSZip, SZABLON, wierszeRocznika(), URODZENIA ? 'Urodzenia' : 'Zgony');
     const d = await (await API.post('/api/xlsx_geneteki', { ...daneDoZapisu(), nazwa, xlsx: naBase64(plik) })).json();
     st.brudne = false;
     ustawStanZapisu(WWW ? 'Zapisano, xlsx pobrany' : 'Zapisano i zapisano xlsx');
@@ -1783,9 +1784,9 @@ async function zapiszScalone(folder, nazwa, wybrane) {
       if (!r.ok) throw new Error(`nie udało się odczytać ${p.nazwa} (błąd ${r.status})`);
       bufor = await r.arrayBuffer();
     }
-    wszystkie.push(...await XL.czytajZgony(window.JSZip, bufor));
+    wszystkie.push(...await XL.czytajZgony(window.JSZip, bufor, URODZENIA ? 'Urodzenia' : 'Zgony'));
   }
-  const plik = await XL.zbudujXlsx(window.JSZip, SZABLON, wszystkie);
+  const plik = await XL.zbudujXlsx(window.JSZip, SZABLON, wszystkie, URODZENIA ? 'Urodzenia' : 'Zgony');
   const z = await (await API.post('/api/xlsx_scalone', { folder, nazwa, xlsx: naBase64(plik) })).json();
   z.wierszy = wszystkie.length;
   return z;

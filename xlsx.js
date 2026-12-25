@@ -90,11 +90,11 @@ export async function czytajSlownikImion(JSZip, bufor) {
 }
 
 /** Wiersze danych arkusza Zgony (bez nagłówka i bez wierszy, w których jest tylko L.p.). */
-export async function czytajZgony(JSZip, bufor) {
+export async function czytajZgony(JSZip, bufor, nazwaArkusza = 'Zgony') {
   const zip = await JSZip.loadAsync(bufor);
   const { sciezki } = await arkusze(zip);
-  if (!sciezki.Zgony) throw new Error('W pliku nie ma arkusza „Zgony”.');
-  const w = await czytajArkusz(zip, sciezki.Zgony, await wspolneTeksty(zip));
+  if (!sciezki[nazwaArkusza]) throw new Error(`W pliku nie ma arkusza „${nazwaArkusza}”.`);
+  const w = await czytajArkusz(zip, sciezki[nazwaArkusza], await wspolneTeksty(zip));
   return Object.keys(w).map(Number).sort((a, b) => a - b).filter((r) => r > 1)
     .map((r) => w[r])
     .filter((k) => Object.keys(k).some((kol) => kol !== 'A'))
@@ -152,11 +152,11 @@ async function usunArkusz(zip, nazwa, sciezka) {
   }
 }
 
-export async function zbudujXlsx(JSZip, szablon, wiersze) {
+export async function zbudujXlsx(JSZip, szablon, wiersze, nazwaArkusza = 'Zgony') {
   const zip = await JSZip.loadAsync(szablon);
   const { sciezki, kolejnosc } = await arkusze(zip);
-  const sciezkaZgonow = sciezki.Zgony;
-  if (!sciezkaZgonow) throw new Error('W szablonie nie ma arkusza „Zgony”.');
+  const sciezkaZgonow = sciezki[nazwaArkusza];
+  if (!sciezkaZgonow) throw new Error(`W szablonie nie ma arkusza „${nazwaArkusza}”.`);
 
   // 0. dane tylko w arkuszu Zgony: bez słownika imion i instrukcji z szablonu (arkusze z ZBEDNE)
   for (const nazwa of ZBEDNE) if (sciezki[nazwa]) await usunArkusz(zip, nazwa, sciezki[nazwa]);
@@ -168,17 +168,17 @@ export async function zbudujXlsx(JSZip, szablon, wiersze) {
   // 1. tylko karta Zgony zaznaczona; w Urodzeniach i Małżeństwach same nagłówki; Słownik i Uwagi bez zmian (bez numerów L.p. z szablonu)
   for (const [nazwa, sciezka] of Object.entries(sciezki)) {
     let xml = await zip.file(sciezka).async('string');
-    if (nazwa === 'Urodzenia' || nazwa === 'Małżeństwa') xml = tylkoNaglowki(xml);
+    if (nazwa !== nazwaArkusza && (nazwa === 'Urodzenia' || nazwa === 'Małżeństwa' || nazwa === 'Zgony')) xml = tylkoNaglowki(xml);
     xml = xml.replace(/<sheetView\b[^>]*?>/g, (tag) => {
       let t = tag.replace(/\s+tabSelected="[^"]*"/g, '');
-      if (nazwa === 'Zgony') t = t.replace(/<sheetView\b/, '<sheetView tabSelected="1"');
+      if (nazwa === nazwaArkusza) t = t.replace(/<sheetView\b/, '<sheetView tabSelected="1"');
       return t;
     });
-    if (nazwa === 'Zgony') xml = wstawWiersze(xml, wiersze);
+    if (nazwa === nazwaArkusza) xml = wstawWiersze(xml, wiersze);
     zip.file(sciezka, xml);
   }
   let wb = await zip.file('xl/workbook.xml').async('string');
-  const indeks = kolejnosc.indexOf('Zgony');
+  const indeks = kolejnosc.indexOf(nazwaArkusza);
   wb = wb.replace(/<workbookView\b[^>]*?(\/?)>/, (tag, zamkniecie) => {
     let t = tag.replace(/\s+(activeTab|firstSheet)="[^"]*"/g, '');
     return t.replace(/\s*\/?>$/, ` activeTab="${indeks}"${zamkniecie ? '/' : ''}>`);
