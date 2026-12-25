@@ -299,7 +299,7 @@ export function linkRocznika(dane) {
 
 /** Numer skanu z nazwy pliku zdjęcia („002.JPG” -> 2). */
 export function nrZPliku(plik) {
-  const m = String(plik || '').match(/(\d+)\.[a-z]+$/i);
+  const m = String(plik || '').match(/(\d+)(?:\s*\(\d+\))?\.[a-z]+$/i);   // też kopia skanu: „002 (1).jpg” -> 2
   return m ? parseInt(m[1], 10) : null;
 }
 
