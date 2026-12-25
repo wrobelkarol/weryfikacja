@@ -290,7 +290,13 @@ function uzupelnijNazwiskaDzieci() {
       return n && w.lacina.plec === 'K' && n === d.oj_nazwisko ? formaZenska(n) : (n || '');
     };
     const lat = z(w.lacina), pol = z(w.polski) || lat;
-    if (!lat && !pol) continue;          // brak nazwiska rodzica: zostaje to, co odczytało AI
+    if (!lat && !pol) {
+      // brak nazwiska rodzica: zostaje to, co odczytało AI (także gdy dawna wersja programu wyczyściła to pole)
+      for (const j of ['lacina', 'polski']) {
+        if (!w[j].zm_nazwisko && w.ai && w.ai[j] && w.ai[j].zm_nazwisko) w[j].zm_nazwisko = w.ai[j].zm_nazwisko;
+      }
+      continue;
+    }
     w.lacina.zm_nazwisko = lat || pol;
     w.polski.zm_nazwisko = pol;
     w.nazwiskoAuto = true;
